@@ -5,19 +5,25 @@ on:
     branches:
       - main
       - master
+    tags:
+      - 'v*'
     paths-ignore:
       - '**.md'
       - '.gitignore'
-  tags:
-    - 'v*'
+      - 'rootx_update.json'
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -32,11 +38,17 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Accept Android SDK licenses
+      - name: Accept Android SDK licenses & install required API 37 packages
         run: |
+          set +o pipefail
           yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          set -o pipefail
+          sdkmanager "platform-tools" >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-37.0" "build-tools;37.0.0" >/dev/null 2>&1 || \
+            sdkmanager "platforms;android-37" "build-tools;37.0.0" >/dev/null 2>&1 || \
+            echo "Continuing; Gradle will download any missing SDK package automatically."
 
-      - name: Ensure matching signing keystore exists
+      - name: Restore matching signing keystore
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
@@ -47,7 +59,7 @@ jobs:
             tr -d '[:space:]' < debug.keystore.base64 | base64 --decode > debug.keystore
             echo "Restored debug.keystore from debug.keystore.base64."
           elif [ ! -f debug.keystore ]; then
-            echo "::warning::No DEBUG_KEYSTORE_BASE64 secret or debug.keystore.base64 found! Generating temporary keystore (will NOT match AI Studio APK signature)."
+            echo "::warning::No DEBUG_KEYSTORE_BASE64 secret or debug.keystore.base64 found! Generating temporary keystore."
             keytool -genkeypair -v \
               -keystore debug.keystore \
               -storepass android \
@@ -58,9 +70,10 @@ jobs:
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
+          test -s debug.keystore
           keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey
 
-      - name: Compute CI release version (prevents infinite update loop)
+      - name: Compute CI release version
         id: meta
         run: |
           BASE_VER=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
@@ -78,20 +91,23 @@ jobs:
             TAG="v${BUILD_VER}"
           fi
 
-          # Update version ONLY inside the CI runner so the built APK matches the published tag
+          # Update version only inside the CI runner so APK matches published release tag
           sed -i -E "s/versionCode\s*=\s*[0-9]+/versionCode = ${BUILD_CODE}/" app/build.gradle.kts
           sed -i -E "s/versionName\s*=\s*\"[^\"]+\"/versionName = \"${BUILD_VER}\"/" app/build.gradle.kts
 
-          echo "Built version will be: ${BUILD_VER} (versionCode=${BUILD_CODE}, tag=${TAG})"
+          echo "Built version: ${BUILD_VER} (versionCode=${BUILD_CODE}, tag=${TAG})"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "apk=ROOTX-WA-AI-${TAG}.apk" >> "$GITHUB_OUTPUT"
           echo "build_ver=${BUILD_VER}" >> "$GITHUB_OUTPUT"
           echo "build_code=${BUILD_CODE}" >> "$GITHUB_OUTPUT"
 
+      - name: Set up Gradle & cache
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
-      - name: Build real APK
+      - name: Build signed APK
         run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
       - name: Verify APK artifact & signing certificate
@@ -113,11 +129,12 @@ jobs:
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: "ROOTX WA AI ${{ steps.meta.outputs.tag }}"
+          make_latest: 'true'
           body: |
-            Automated build **${{ steps.meta.outputs.build_ver }}** (Build `${{ steps.meta.outputs.build_code }}`) from commit `${{ github.sha }}` on **RootXMod-eng/RootX-Wa-AI**.
+            Release **${{ steps.meta.outputs.build_ver }}** (Build `${{ steps.meta.outputs.build_code }}`)
 
-            - Open the **ROOTX WA AI** app to detect this update automatically.
-            - Download `${{ steps.meta.outputs.apk }}` below to install this update over the existing app.
+            - Download `${{ steps.meta.outputs.apk }}` below to install or update **ROOTX WA AI**.
+            - Open the app anytime to check for future updates automatically.
           files: ${{ steps.meta.outputs.apk }}
           draft: false
           prerelease: false
