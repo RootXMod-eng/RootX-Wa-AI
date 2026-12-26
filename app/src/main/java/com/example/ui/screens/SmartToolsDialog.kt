@@ -62,6 +62,7 @@ import com.example.ai.SmartToolsEngine
 import com.example.ai.formatSmartNumber
 import com.example.ui.theme.RootxTheme
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 private enum class SmartToolTab(val label: String, val icon: ImageVector) {
     WEATHER("Weather", Icons.Rounded.WbSunny),
@@ -498,7 +499,7 @@ private fun SystemActionsPanel(
             verticalAlignment = Alignment.CenterVertically
         ) {
             listOf(7 to 0, 9 to 0, 14 to 0, 18 to 30, 21 to 0).forEach { (h, m) ->
-                val label = String.format("%02d:%02d", h, m)
+                val label = String.format(Locale.ENGLISH, "%02d:%02d", h, m)
                 FilterChip(
                     selected = hour == h && minute == m,
                     onClick = { hour = h; minute = m },
@@ -516,7 +517,7 @@ private fun SystemActionsPanel(
         ) {
             Icon(imageVector = Icons.Rounded.Alarm, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Set Alarm (${String.format("%02d:%02d", hour, minute)})")
+            Text("Set Alarm (${String.format(Locale.ENGLISH, "%02d:%02d", hour, minute)})")
         }
         OutlinedButton(
             onClick = { onAddCalendar(titleDraft, "Created with ROOTX WA AI") },

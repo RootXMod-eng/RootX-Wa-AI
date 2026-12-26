@@ -394,6 +394,9 @@ object WebMediaFinder {
                     mediaHttpClient.newCall(req).execute().use { resp ->
                         if (resp.isSuccessful) {
                             val ct = resp.header("Content-Type").orEmpty().lowercase()
+                            if (ct.startsWith("text/") || ct.contains("json") || ct.contains("xml")) {
+                                return@use
+                            }
                             val data = resp.body?.bytes()
                             if (data != null && data.size > 1024) {
                                 bytes = data
@@ -459,14 +462,41 @@ object WebMediaFinder {
         runCatching {
             val dir = File(context.cacheDir, "shared_media").apply { mkdirs() }
             val safeName = pdf.title.replace(Regex("[^a-zA-Z0-9]+"), "_").trim('_').ifBlank { "web_doc" }.take(32)
+            val maxPdfBytes = 25 * 1024 * 1024
             val req = Request.Builder().url(pdf.pdfUrl).build()
-            val bytes = mediaHttpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) error("HTTP ${resp.code}")
-                resp.body?.bytes() ?: error("Empty PDF response")
-            }
-            if (bytes.size > 25 * 1024 * 1024) error("PDF exceeds 25 MB limit")
             val file = File(dir, "${safeName}_${System.currentTimeMillis()}.pdf")
-            FileOutputStream(file).use { it.write(bytes) }
+            var written = false
+            try {
+                mediaHttpClient.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                    val contentLength = resp.header("Content-Length")?.toLongOrNull() ?: -1L
+                    if (contentLength > maxPdfBytes) error("PDF exceeds 25 MB limit")
+                    val bodyStream = resp.body?.byteStream() ?: error("Empty PDF response")
+                    bodyStream.use { input ->
+                        FileOutputStream(file).use { out ->
+                            val buf = ByteArray(16 * 1024)
+                            var total = 0L
+                            var checkedHeader = false
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read <= 0) break
+                                if (!checkedHeader) {
+                                    checkedHeader = true
+                                    val header = if (read >= 4) String(buf, 0, 4, Charsets.US_ASCII) else ""
+                                    if (!header.startsWith("%PDF")) error("Response is not a valid PDF")
+                                }
+                                total += read
+                                if (total > maxPdfBytes) error("PDF exceeds 25 MB limit")
+                                out.write(buf, 0, read)
+                            }
+                            if (total < 100L) error("PDF file is empty")
+                            written = true
+                        }
+                    }
+                }
+            } finally {
+                if (!written && file.exists()) file.delete()
+            }
             file
         }.onFailure {
             Log.w(TAG, "Failed to download live PDF", it)

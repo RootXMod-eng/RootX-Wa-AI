@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import com.example.BuildConfig
+import com.example.ai.SUPPORTED_DIRECT_MODELS
 import com.example.ai.WebMediaFinder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -93,12 +94,7 @@ private data class GitHubReleaseInfo(
 
 object RemoteUpdateManager {
 
-    private val ALLOWED_RECOMMENDED_MODELS = setOf(
-        "gemini-3.5-flash-lite",
-        "gemini-3.8-flash",
-        "gemini-2.5-flash",
-        "gemini-2.5-flash-lite"
-    )
+    private val ALLOWED_RECOMMENDED_MODELS: Set<String> = SUPPORTED_DIRECT_MODELS.toSet()
 
     private val GITHUB_REPO_REGEX = Regex(
         "^https://github\\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)(?:/.*)?$"

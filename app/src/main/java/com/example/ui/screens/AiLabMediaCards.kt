@@ -340,23 +340,26 @@ fun LivePhotoGalleryRow(
                                 },
                                 modifier = Modifier.fillMaxWidth().height(118.dp)
                             )
-                            Surface(
+                            IconButton(
                                 onClick = { onSharePhoto(photo) },
-                                shape = CircleShape,
-                                color = Color.White.copy(alpha = 0.94f),
-                                shadowElevation = 3.dp,
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
-                                    .padding(6.dp)
-                                    .size(34.dp)
+                                    .testTag("live_photo_share_button")
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Share,
-                                        contentDescription = "Send live photo to WhatsApp",
-                                        tint = RootxTheme.extended.aiCyan,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color.White.copy(alpha = 0.94f),
+                                    shadowElevation = 3.dp,
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Share,
+                                            contentDescription = "Send live photo to WhatsApp",
+                                            tint = RootxTheme.extended.aiCyan,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
                             Box(

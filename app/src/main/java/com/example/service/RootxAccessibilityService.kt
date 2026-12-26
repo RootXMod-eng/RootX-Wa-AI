@@ -145,7 +145,7 @@ class RootxAccessibilityService : AccessibilityService() {
 
         // Case 2: Contact picker after contact is already selected -> tap Next/Forward/Send arrow once
         if (isContactPicker && waMediaContactSelected && !waMediaClickedPickerNext) {
-            if (tryClickWhatsAppSend(root, pkg)) {
+            if (tryClickWhatsAppPickerForward(root, pkg)) {
                 waMediaClickedPickerNext = true
                 waMediaLastActionMs = now
                 Log.d(TAG, "Auto-clicked WhatsApp picker forward/send arrow")
@@ -267,6 +267,11 @@ class RootxAccessibilityService : AccessibilityService() {
         }
         // Fallback: contentDescription == Send
         return findAndClickByDescription(root, setOf("send", "भेजें"))
+    }
+
+    private fun tryClickWhatsAppPickerForward(root: AccessibilityNodeInfo, pkg: String): Boolean {
+        if (tryClickWhatsAppSend(root, pkg)) return true
+        return findAndClickByDescription(root, setOf("next", "forward", "आगे"))
     }
 
     private fun findAndClickByDescription(node: AccessibilityNodeInfo?, labels: Set<String>): Boolean {
@@ -440,6 +445,7 @@ class RootxAccessibilityService : AccessibilityService() {
         }
 
         fun armWhatsAppSend(): CompletableDeferred<Boolean> {
+            pendingWhatsAppDeferred?.complete(false)
             val deferred = CompletableDeferred<Boolean>()
             pendingWhatsAppDeferred = deferred
             pendingWhatsAppSendUntilMs = System.currentTimeMillis() + 10_000L
@@ -461,6 +467,7 @@ class RootxAccessibilityService : AccessibilityService() {
             directJidUsed: Boolean,
             timeoutMs: Long = 18_000L
         ): CompletableDeferred<Boolean> {
+            pendingWaMediaDeferred?.complete(false)
             val deferred = CompletableDeferred<Boolean>()
             waMediaTargetContact = targetContactName
             waMediaContactSelected = directJidUsed
@@ -486,6 +493,7 @@ class RootxAccessibilityService : AccessibilityService() {
         }
 
         fun armYouTubeAutoPlay(): CompletableDeferred<String?> {
+            pendingYouTubeDeferred?.complete(null)
             val deferred = CompletableDeferred<String?>()
             pendingYouTubeDeferred = deferred
             pendingYouTubePlayUntilMs = System.currentTimeMillis() + 15_000L

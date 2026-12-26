@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Style
@@ -342,6 +343,21 @@ fun AiLabScreen(
                             onOpenFilesVault()
                         },
                         modifier = Modifier.testTag("ai_lab_menu_vault_button")
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (memoriesCount > 0) "Yaadein / Memory ($memoriesCount)" else "Yaadein / Memory") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Psychology,
+                                contentDescription = null,
+                                tint = RootxTheme.extended.aiCyan
+                            )
+                        },
+                        onClick = {
+                            showLabMenu = false
+                            onOpenMemories()
+                        },
+                        modifier = Modifier.testTag("ai_lab_menu_memories_button")
                     )
                     DropdownMenuItem(
                         text = {
@@ -788,7 +804,7 @@ private fun LabBubble(
                     }
                 }
                 Text(
-                    text = if (msg.isUser) msg.text else msg.text,
+                    text = msg.text,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (msg.isError) {
                         MaterialTheme.colorScheme.onErrorContainer
