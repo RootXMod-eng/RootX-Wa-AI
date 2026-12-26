@@ -1,7 +1,7 @@
 {
   "configVersion": 1,
-  "configVersionName": "OTA-1.0",
-  "changelog": "Initial GitHub OTA setup for ROOTX WA AI connected to RootXMod-eng/RootX-Wa-AI. Edit this file on GitHub and increase configVersion to push live AI updates without reinstalling the APK.",
+  "configVersionName": "1.0",
+  "changelog": "Improved AI replies, faster live media sharing, and enhanced stability.",
   "announcement": "",
   "promptRules": "",
   "extraIgnoredKeywords": "otp, verification code, one time password, cvv",

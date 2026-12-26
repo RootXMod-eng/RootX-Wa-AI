@@ -280,7 +280,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 isChecking = true,
                 repoSlug = repoSlug,
-                statusMessage = if (silent) it.statusMessage else "GitHub ($repoSlug) check ho raha hai...",
+                statusMessage = if (silent) it.statusMessage else "Checking for updates...",
                 isError = false
             )
         }
@@ -292,10 +292,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val hasOta = manifest.hasNewerOtaConfig(installedCfg)
                 val hasApp = manifest.hasNewerAppRelease()
                 val msg = when {
-                    hasOta && hasApp -> "New GitHub OTA ${manifest.configVersionName} & App v${manifest.latestAppVersionName} ready!"
-                    hasOta -> "New GitHub OTA ready: ${manifest.configVersionName} (no APK reinstall needed)"
-                    hasApp -> "New GitHub Release available: v${manifest.latestAppVersionName}"
-                    else -> "Up to date with GitHub ($repoSlug · ${manifest.configVersionName})"
+                    hasOta && hasApp -> "Update v${manifest.latestAppVersionName} and live improvements are ready."
+                    hasOta -> "New live update ready (${manifest.configVersionName})."
+                    hasApp -> "New version v${manifest.latestAppVersionName} is available."
+                    else -> "You're on the latest version."
                 }
                 _remoteUpdateState.value = RemoteUpdateUiState(
                     isChecking = false,
@@ -312,7 +312,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }.onFailure { err ->
                 if (!silent) {
-                    val errMsg = err.localizedMessage ?: "GitHub update server se connect nahi hua."
+                    val errMsg = err.localizedMessage ?: "Couldn't check for updates right now."
                     _remoteUpdateState.update {
                         it.copy(
                             isChecking = false,
@@ -337,13 +337,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     hasOtaUpdate = false,
                     hasAppReleaseUpdate = stillHasApp,
-                    statusMessage = "Applied ${manifest.configVersionName} live! No APK reinstall needed.",
+                    statusMessage = "Update applied! Everything is up to date.",
                     isError = false
                 )
             }
             Toast.makeText(
                 getApplication(),
-                "OTA ${manifest.configVersionName} applied live!",
+                "Update applied successfully!",
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -355,11 +355,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _remoteUpdateState.update {
                 it.copy(
                     hasOtaUpdate = false,
-                    statusMessage = "Remote patch cleared — built-in defaults active.",
+                    statusMessage = "Restored built-in defaults.",
                     isError = false
                 )
             }
-            Toast.makeText(getApplication(), "Remote OTA patch reset.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(getApplication(), "Built-in defaults restored.", Toast.LENGTH_SHORT).show()
         }
     }
 

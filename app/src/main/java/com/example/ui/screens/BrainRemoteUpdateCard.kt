@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,8 +21,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -33,13 +31,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,10 +43,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,7 +52,6 @@ import com.example.BuildConfig
 import com.example.data.AutoReplySettings
 import com.example.data.AutoRuleCodec
 import com.example.data.DEFAULT_GITHUB_RAW_MANIFEST_URL
-import com.example.data.DEFAULT_GITHUB_REPO_SLUG
 import com.example.data.RemoteUpdateManager
 import com.example.data.RemoteUpdateManifest
 import com.example.data.RemoteUpdateUiState
@@ -68,8 +61,8 @@ import com.example.ui.components.claySurface
 import com.example.ui.theme.RootxTheme
 
 /**
- * Compact Dashboard banner shown when a new OTA Brain update, remote announcement,
- * or newer app release is available.
+ * Clean consumer-facing Dashboard banner shown when a new app update,
+ * live improvement, or announcement is ready.
  */
 @Composable
 fun RemoteUpdateDashboardBanner(
@@ -127,13 +120,13 @@ fun RemoteUpdateDashboardBanner(
                 Text(
                     text = if (hasUpdate) {
                         val m = updateState.availableManifest
-                        if (updateState.hasOtaUpdate && m != null) {
-                            "Remote Update Ready · ${m.configVersionName}"
+                        if (updateState.hasAppReleaseUpdate && m != null) {
+                            "Update Available · v${m.latestAppVersionName}"
                         } else {
-                            "New App Release · v${m?.latestAppVersionName.orEmpty()}"
+                            "Live Update Ready · ${m?.configVersionName.orEmpty()}"
                         }
                     } else {
-                        "Live Update · ${settings.remoteConfigVersionName.ifBlank { "OTA" }}"
+                        "What's New · ROOTX WA AI"
                     },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
@@ -142,7 +135,7 @@ fun RemoteUpdateDashboardBanner(
                 Text(
                     text = if (hasUpdate) {
                         updateState.availableManifest?.changelog?.ifBlank {
-                            "Tap to apply live OTA update without reinstalling APK."
+                            "Tap to view what's new and update now."
                         }.orEmpty()
                     } else {
                         announcement
@@ -169,7 +162,8 @@ fun RemoteUpdateDashboardBanner(
 }
 
 /**
- * Full modal dialog showing exact changelog & one-tap Apply OTA (or Open Release Page).
+ * Clean production-style update modal showing version info, What's New notes,
+ * and one-tap Update Now (live apply or official download page).
  */
 @Composable
 fun RemoteUpdateDialog(
@@ -185,17 +179,17 @@ fun RemoteUpdateDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
-                imageVector = Icons.Rounded.CloudDownload,
+                imageVector = Icons.Rounded.SystemUpdate,
                 contentDescription = null,
                 tint = RootxTheme.extended.aiCyan
             )
         },
         title = {
             Text(
-                text = if (hasOtaUpdate) {
-                    "OTA Update ${manifest.configVersionName}"
+                text = if (hasAppReleaseUpdate) {
+                    "Update Available (v${manifest.latestAppVersionName})"
                 } else {
-                    "App v${manifest.latestAppVersionName} Available"
+                    "Live Update Ready"
                 },
                 fontWeight = FontWeight.Bold
             )
@@ -203,17 +197,58 @@ fun RemoteUpdateDialog(
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = "Source: ${manifest.sourceLabel}\nInstalled: App v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · OTA v${settings.remoteConfigVersion}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = RootxTheme.extended.softSurface,
+                    border = BorderStroke(1.dp, RootxTheme.extended.cardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "Installed",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "v${BuildConfig.VERSION_NAME}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "Latest",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = RootxTheme.extended.aiCyan
+                            )
+                            Text(
+                                text = if (hasAppReleaseUpdate) {
+                                    "v${manifest.latestAppVersionName}"
+                                } else {
+                                    manifest.configVersionName
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = RootxTheme.extended.aiCyan
+                            )
+                        }
+                    }
+                }
+
                 if (manifest.changelog.isNotBlank()) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
@@ -231,61 +266,83 @@ fun RemoteUpdateDialog(
                         }
                     }
                 }
+
                 if (hasOtaUpdate) {
                     Text(
                         text = buildString {
-                            append("Live updates included:")
-                            if (manifest.promptRules.isNotBlank()) append("\n• AI Brain rules patch")
-                            if (manifest.autoRules.isNotEmpty()) append("\n• ${manifest.autoRules.size} instant auto-rule(s)")
-                            if (manifest.extraIgnoredKeywords.isNotBlank()) append("\n• Extra skip keywords")
-                            if (!manifest.recommendedModel.isNullOrBlank()) append("\n• Model recommendation: ${manifest.recommendedModel}")
-                            if (manifest.announcement.isNotBlank()) append("\n• Live announcement banner")
+                            append("Includes:")
+                            if (manifest.promptRules.isNotBlank()) append("\n• Smarter AI reply improvements")
+                            if (manifest.autoRules.isNotEmpty()) append("\n• ${manifest.autoRules.size} updated smart rule(s)")
+                            if (manifest.extraIgnoredKeywords.isNotBlank()) append("\n• Improved message safety filters")
+                            if (!manifest.recommendedModel.isNullOrBlank()) append("\n• Updated AI model settings")
+                            if (manifest.announcement.isNotBlank()) append("\n• New in-app notice")
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = "No new APK needed — updates apply live inside the app!",
+                        text = "Applies instantly inside the app — no reinstall needed.",
                         style = MaterialTheme.typography.labelSmall,
                         color = RootxTheme.extended.whatsappAccent
                     )
                 }
-                if (hasAppReleaseUpdate && !manifest.appReleaseUrl.isNullOrBlank()) {
+
+                if (hasOtaUpdate && hasAppReleaseUpdate && !manifest.appReleaseUrl.isNullOrBlank()) {
                     OutlinedButton(
                         onClick = { RemoteUpdateManager.openReleasePage(context, manifest.appReleaseUrl) },
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.OpenInBrowser,
+                            imageVector = Icons.Rounded.Download,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Open Release Page (v${manifest.latestAppVersionName})")
+                        Text("Download v${manifest.latestAppVersionName}")
                     }
                 }
             }
         },
         confirmButton = {
-            if (hasOtaUpdate) {
-                Button(
-                    onClick = {
-                        onApplyOta(manifest)
-                        onDismiss()
-                    },
-                    modifier = Modifier.testTag("dialog_apply_ota_button")
-                ) {
-                    Text("Apply OTA Now")
+            when {
+                hasOtaUpdate -> {
+                    Button(
+                        onClick = {
+                            onApplyOta(manifest)
+                            onDismiss()
+                        },
+                        modifier = Modifier.testTag("dialog_apply_ota_button")
+                    ) {
+                        Text("Update Now")
+                    }
                 }
-            } else {
-                TextButton(onClick = onDismiss) {
-                    Text("OK")
+                hasAppReleaseUpdate && !manifest.appReleaseUrl.isNullOrBlank() -> {
+                    Button(
+                        onClick = {
+                            RemoteUpdateManager.openReleasePage(context, manifest.appReleaseUrl)
+                            onDismiss()
+                        },
+                        modifier = Modifier.testTag("dialog_download_update_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Download Update")
+                    }
+                }
+                else -> {
+                    TextButton(onClick = onDismiss) {
+                        Text("OK")
+                    }
                 }
             }
         },
         dismissButton = {
-            if (hasOtaUpdate) {
+            if (hasOtaUpdate || hasAppReleaseUpdate) {
                 TextButton(onClick = onDismiss) {
                     Text("Later")
                 }
@@ -295,13 +352,14 @@ fun RemoteUpdateDialog(
 }
 
 /**
- * Full Remote Update (OTA) management card inside AI Brain & Rules.
+ * Clean, consumer-ready App Updates card inside Settings (no developer URL inputs,
+ * raw JSON buttons, or internal repo clutter exposed to end users).
  */
 @Composable
 fun RemoteUpdateCard(
     settings: AutoReplySettings,
     updateState: RemoteUpdateUiState,
-    onSaveUrl: (String) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onSaveUrl: (String) -> Unit,
     onSetAutoCheck: (Boolean) -> Unit,
     onCheckNow: (String) -> Unit,
     onApplyOta: (RemoteUpdateManifest) -> Unit,
@@ -309,25 +367,17 @@ fun RemoteUpdateCard(
     onOpenUpdateDialog: () -> Unit
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val isDark = RootxTheme.extended.isDark
-
-    var urlDraft by remember(settings.remoteUpdateUrl) {
-        mutableStateOf(settings.remoteUpdateUrl.ifBlank { DEFAULT_GITHUB_RAW_MANIFEST_URL })
+    val effectiveUrl = remember(settings.remoteUpdateUrl) {
+        settings.remoteUpdateUrl.ifBlank { DEFAULT_GITHUB_RAW_MANIFEST_URL }
     }
     var showResetDialog by remember { mutableStateOf(false) }
-
-    LaunchedEffect(settings.remoteUpdateUrl) {
-        if (urlDraft.isEmpty()) {
-            urlDraft = settings.remoteUpdateUrl.ifBlank { DEFAULT_GITHUB_RAW_MANIFEST_URL }
-        }
-    }
 
     if (showResetDialog) {
         AlertDialog(
             onDismissRequest = { showResetDialog = false },
-            title = { Text("Reset remote OTA patch?") },
-            text = { Text("Applied remote AI rules, announcement, and remote auto-rules will be cleared back to built-in defaults.") },
+            title = { Text("Restore default settings?") },
+            text = { Text("This will remove applied live update tweaks and switch back to the built-in defaults.") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -335,7 +385,7 @@ fun RemoteUpdateCard(
                         onClearRemotePatch()
                     }
                 ) {
-                    Text("Reset", color = MaterialTheme.colorScheme.error)
+                    Text("Restore", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
@@ -353,11 +403,11 @@ fun RemoteUpdateCard(
         settings.remotePromptRules.isNotBlank() ||
         remoteRuleCount > 0 ||
         settings.remoteAnnouncement.isNotBlank()
+    val hasAnyUpdate = updateState.hasOtaUpdate || updateState.hasAppReleaseUpdate
 
     RootxSurfaceCard(
         borderColor = when {
-            updateState.hasOtaUpdate || updateState.hasAppReleaseUpdate ->
-                RootxTheme.extended.aiCyan.copy(alpha = 0.6f)
+            hasAnyUpdate -> RootxTheme.extended.aiCyan.copy(alpha = 0.6f)
             hasActivePatch -> RootxTheme.extended.whatsappAccent.copy(alpha = 0.45f)
             else -> RootxTheme.extended.cardBorder
         }
@@ -375,7 +425,7 @@ fun RemoteUpdateCard(
                     modifier = Modifier
                         .size(40.dp)
                         .claySurface(
-                            baseColor = if (updateState.hasOtaUpdate) {
+                            baseColor = if (hasAnyUpdate) {
                                 RootxTheme.extended.aiCyanContainer
                             } else {
                                 RootxTheme.extended.whatsappContainer
@@ -387,13 +437,13 @@ fun RemoteUpdateCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (hasActivePatch && !updateState.hasOtaUpdate) {
-                            Icons.Rounded.CloudDone
-                        } else {
-                            Icons.Rounded.CloudDownload
+                        imageVector = when {
+                            hasAnyUpdate -> Icons.Rounded.SystemUpdate
+                            hasActivePatch -> Icons.Rounded.CloudDone
+                            else -> Icons.Rounded.CheckCircle
                         },
                         contentDescription = null,
-                        tint = if (updateState.hasOtaUpdate) {
+                        tint = if (hasAnyUpdate) {
                             RootxTheme.extended.aiCyan
                         } else {
                             RootxTheme.extended.whatsappAccent
@@ -404,29 +454,33 @@ fun RemoteUpdateCard(
                 Spacer(modifier = Modifier.width(12.dp))
                 Column {
                     Text(
-                        text = "GitHub Remote Update (OTA)",
+                        text = "App Updates",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Pre-saved · ${updateState.repoSlug.ifBlank { DEFAULT_GITHUB_REPO_SLUG }}",
+                        text = if (hasAnyUpdate) {
+                            "New update ready to install"
+                        } else {
+                            "Keep ROOTX WA AI up to date"
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = RootxTheme.extended.whatsappAccent
+                        color = if (hasAnyUpdate) {
+                            RootxTheme.extended.aiCyan
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 }
             }
             LiveStatusPill(
-                label = when {
-                    updateState.hasOtaUpdate || updateState.hasAppReleaseUpdate -> "NEW"
-                    hasActivePatch -> "v${settings.remoteConfigVersion}"
-                    else -> "GITHUB"
+                label = if (hasAnyUpdate) "UPDATE" else "UP TO DATE",
+                color = if (hasAnyUpdate) {
+                    RootxTheme.extended.aiCyan
+                } else {
+                    RootxTheme.extended.whatsappAccent
                 },
-                color = when {
-                    updateState.hasOtaUpdate || updateState.hasAppReleaseUpdate -> RootxTheme.extended.aiCyan
-                    hasActivePatch -> RootxTheme.extended.whatsappAccent
-                    else -> RootxTheme.extended.aiCyan
-                },
-                pulsing = updateState.hasOtaUpdate || updateState.hasAppReleaseUpdate
+                pulsing = hasAnyUpdate
             )
         }
 
@@ -441,26 +495,31 @@ fun RemoteUpdateCard(
                 modifier = Modifier.padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Version ${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Build ${BuildConfig.VERSION_CODE}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Text(
-                    text = "Repo: ${updateState.repoSlug.ifBlank { DEFAULT_GITHUB_REPO_SLUG }} (Public)",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = RootxTheme.extended.aiCyan,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "App v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · OTA ${if (settings.remoteConfigVersion > 0) settings.remoteConfigVersionName.ifBlank { "v${settings.remoteConfigVersion}" } else "Built-in"}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Last checked: ${RemoteUpdateManager.formatTimestamp(settings.remoteLastCheckedMs)}" +
-                        (updateState.latencyMs?.let { " · ${it}ms" }.orEmpty()),
+                    text = "Last checked: ${RemoteUpdateManager.formatTimestamp(settings.remoteLastCheckedMs)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (hasActivePatch) {
                     Text(
-                        text = "Active patch: ${if (settings.remotePromptRules.isNotBlank()) "AI Rules" else "—"} · $remoteRuleCount remote rule(s)",
+                        text = "Live patch active · ${settings.remoteConfigVersionName.ifBlank { "v${settings.remoteConfigVersion}" }}",
                         style = MaterialTheme.typography.labelSmall,
                         color = RootxTheme.extended.whatsappAccent
                     )
@@ -468,20 +527,7 @@ fun RemoteUpdateCard(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-        OutlinedTextField(
-            value = urlDraft,
-            onValueChange = { urlDraft = it },
-            label = { Text("Remote Manifest HTTPS URL (JSON)") },
-            placeholder = { Text("https://raw.githubusercontent.com/.../rootx_update.json") },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("remote_update_url_input")
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -489,12 +535,12 @@ fun RemoteUpdateCard(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Auto-Check on App Open",
+                    text = "Auto-check for updates",
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "App khulte hi background me silent check karega",
+                    text = "Checks quietly whenever you open the app",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -530,17 +576,13 @@ fun RemoteUpdateCard(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Button(
-                onClick = {
-                    val trimmed = urlDraft.trim()
-                    onSaveUrl(trimmed)
-                    onCheckNow(trimmed)
-                },
+                onClick = { onCheckNow(effectiveUrl) },
                 enabled = !updateState.isChecking,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
@@ -562,118 +604,76 @@ fun RemoteUpdateCard(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Check & Save")
+                    Text("Check for Updates")
                 }
             }
 
-            if ((updateState.hasOtaUpdate || updateState.hasAppReleaseUpdate) && updateState.availableManifest != null) {
+            if (hasAnyUpdate && updateState.availableManifest != null) {
                 OutlinedButton(
                     onClick = onOpenUpdateDialog,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.testTag("remote_update_view_button")
                 ) {
                     Icon(
-                        imageVector = if (updateState.hasOtaUpdate) Icons.Rounded.CheckCircle else Icons.Rounded.OpenInBrowser,
+                        imageVector = Icons.Rounded.CloudDownload,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (updateState.hasOtaUpdate) "Apply" else "View")
+                    Text("View")
                 }
             }
         }
 
-        if (updateState.hasOtaUpdate && updateState.availableManifest != null) {
+        val manifest = updateState.availableManifest
+        if (hasAnyUpdate && manifest != null) {
             Spacer(modifier = Modifier.height(8.dp))
             Button(
-                onClick = { onApplyOta(updateState.availableManifest) },
+                onClick = {
+                    if (updateState.hasOtaUpdate) {
+                        onApplyOta(manifest)
+                    } else if (!manifest.appReleaseUrl.isNullOrBlank()) {
+                        RemoteUpdateManager.openReleasePage(context, manifest.appReleaseUrl)
+                    }
+                },
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("remote_update_apply_now_button")
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.CloudDownload,
+                    imageVector = if (updateState.hasOtaUpdate) Icons.Rounded.CloudDownload else Icons.Rounded.Download,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Apply OTA ${updateState.availableManifest.configVersionName} Live")
+                Text(
+                    if (updateState.hasOtaUpdate) {
+                        "Apply Live Update Now"
+                    } else {
+                        "Download Update v${manifest.latestAppVersionName}"
+                    }
+                )
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OutlinedButton(
-                onClick = { RemoteUpdateManager.openGitHubRepo(context) },
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("remote_update_open_github_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.OpenInBrowser,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Open GitHub Repo", maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            OutlinedButton(
-                onClick = {
-                    val sample = RemoteUpdateManager.buildSampleManifestJson(settings.remoteConfigVersion)
-                    clipboard.setText(AnnotatedString(sample))
-                    Toast.makeText(context, "rootx_update.json copied! Repo RootXMod-eng/RootX-Wa-AI me push karein.", Toast.LENGTH_LONG).show()
-                },
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("remote_update_copy_template_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.ContentCopy,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Copy JSON", maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        if (hasActivePatch || urlDraft.trim() != DEFAULT_GITHUB_RAW_MANIFEST_URL) {
-            Spacer(modifier = Modifier.height(6.dp))
+        if (hasActivePatch) {
+            Spacer(modifier = Modifier.height(4.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.End
             ) {
-                if (urlDraft.trim() != DEFAULT_GITHUB_RAW_MANIFEST_URL) {
-                    TextButton(
-                        onClick = {
-                            urlDraft = DEFAULT_GITHUB_RAW_MANIFEST_URL
-                            onSaveUrl(DEFAULT_GITHUB_RAW_MANIFEST_URL)
-                            onCheckNow(DEFAULT_GITHUB_RAW_MANIFEST_URL)
-                        },
-                        modifier = Modifier.testTag("remote_update_use_default_button")
-                    ) {
-                        Text("Reset Default GitHub URL")
-                    }
-                }
-                if (hasActivePatch) {
-                    Spacer(modifier = Modifier.weight(1f))
-                    TextButton(
-                        onClick = { showResetDialog = true },
-                        modifier = Modifier.testTag("remote_update_reset_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Restore,
-                            contentDescription = "Reset OTA patch",
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Reset OTA")
-                    }
+                TextButton(
+                    onClick = { showResetDialog = true },
+                    modifier = Modifier.testTag("remote_update_reset_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Restore,
+                        contentDescription = "Restore default settings",
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Restore Defaults")
                 }
             }
         }

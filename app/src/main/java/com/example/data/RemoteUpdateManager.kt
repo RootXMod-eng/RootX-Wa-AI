@@ -184,7 +184,7 @@ object RemoteUpdateManager {
         withContext(Dispatchers.IO) {
             val target = resolveTarget(rawUrl)
                 ?: return@withContext Result.failure(
-                    IllegalArgumentException("Sirf valid HTTPS GitHub repo ya JSON URL daalein.")
+                    IllegalArgumentException("Update service URL is invalid.")
                 )
 
             val startMs = System.currentTimeMillis()
@@ -229,21 +229,19 @@ object RemoteUpdateManager {
                     latestAppVersionCode = BuildConfig.VERSION_CODE,
                     latestAppVersionName = normalizeVersionName(releaseInfo.tagName),
                     appReleaseUrl = releaseInfo.htmlUrl,
-                    sourceLabel = "GitHub Release (${target.repoSlug ?: DEFAULT_GITHUB_REPO_SLUG})"
+                    sourceLabel = "Official Release"
                 )
                 return@withContext Result.success(releaseOnly to latency)
             }
 
             if (gotNotFoundOnly && target.repoSlug != null) {
                 return@withContext Result.failure(
-                    IllegalStateException(
-                        "GitHub repo (${target.repoSlug}) connected hai — par abhi rootx_update.json ya Release push nahi hua hai."
-                    )
+                    IllegalStateException("No updates available right now. Please try again later.")
                 )
             }
 
             Result.failure(
-                lastManifestError ?: IllegalStateException("GitHub update server se connect nahi hua.")
+                lastManifestError ?: IllegalStateException("Couldn't reach the update server. Check your internet connection.")
             )
         }
 
@@ -274,7 +272,7 @@ object RemoteUpdateManager {
             changelog = finalChangelog.take(1800),
             latestAppVersionName = finalVersionName,
             appReleaseUrl = finalReleaseUrl,
-            sourceLabel = if (target.repoSlug != null) "GitHub (${target.repoSlug})" else "Remote HTTPS"
+            sourceLabel = "Official Update"
         )
     }
 
@@ -442,7 +440,7 @@ object RemoteUpdateManager {
             latestAppVersionCode = latestAppVersionCode,
             latestAppVersionName = latestAppVersionName,
             appReleaseUrl = appReleaseUrl,
-            sourceLabel = "GitHub ($DEFAULT_GITHUB_REPO_SLUG)"
+            sourceLabel = "Official Update"
         )
     }
 
@@ -455,7 +453,7 @@ object RemoteUpdateManager {
             .put("configVersion", nextVer)
             .put("configVersionName", "OTA-$nextVer.0")
             .put("changelog", "New smart replies, updated business rules, and faster Hindi/Hinglish tuning.")
-            .put("announcement", "New OTA update live from GitHub! No APK reinstall needed.")
+            .put("announcement", "New update is live!")
             .put("promptRules", "Replies hamesha short, polite aur natural Hinglish mein do.")
             .put("extraIgnoredKeywords", "bank alert, debit alert, credit alert")
             .put("recommendedModel", "gemini-3.5-flash-lite")
@@ -483,7 +481,7 @@ object RemoteUpdateManager {
             }
             context.startActivity(intent)
         }.onFailure {
-            Toast.makeText(context, "Could not open GitHub link.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Could not open download link.", Toast.LENGTH_SHORT).show()
         }
     }
 
