@@ -32,17 +32,22 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Ensure debug keystore exists
+      - name: Accept Android SDK licenses
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+
+      - name: Ensure matching signing keystore exists
         env:
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
           if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
             echo "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > debug.keystore
-            echo "Restored debug.keystore from GitHub secret."
+            echo "Restored debug.keystore from GitHub secret DEBUG_KEYSTORE_BASE64."
           elif [ -f debug.keystore.base64 ]; then
             tr -d '[:space:]' < debug.keystore.base64 | base64 --decode > debug.keystore
             echo "Restored debug.keystore from debug.keystore.base64."
           elif [ ! -f debug.keystore ]; then
+            echo "::warning::No DEBUG_KEYSTORE_BASE64 secret or debug.keystore.base64 found! Generating temporary keystore (will NOT match AI Studio APK signature)."
             keytool -genkeypair -v \
               -keystore debug.keystore \
               -storepass android \
@@ -52,31 +57,56 @@ jobs:
               -keysize 2048 \
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
-            echo "Generated temporary debug.keystore."
           fi
+          keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey
+
+      - name: Compute CI release version (prevents infinite update loop)
+        id: meta
+        run: |
+          BASE_VER=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          BASE_VER="${BASE_VER:-1.0}"
+          BASE_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          BASE_CODE="${BASE_CODE:-1}"
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            BUILD_VER="${TAG#v}"
+            BUILD_CODE=$((BASE_CODE + GITHUB_RUN_NUMBER))
+          else
+            BUILD_VER="${BASE_VER}.${GITHUB_RUN_NUMBER}"
+            BUILD_CODE=$((BASE_CODE + GITHUB_RUN_NUMBER))
+            TAG="v${BUILD_VER}"
+          fi
+
+          # Update version ONLY inside the CI runner so the built APK matches the published tag
+          sed -i -E "s/versionCode\s*=\s*[0-9]+/versionCode = ${BUILD_CODE}/" app/build.gradle.kts
+          sed -i -E "s/versionName\s*=\s*\"[^\"]+\"/versionName = \"${BUILD_VER}\"/" app/build.gradle.kts
+
+          echo "Built version will be: ${BUILD_VER} (versionCode=${BUILD_CODE}, tag=${TAG})"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "apk=ROOTX-WA-AI-${TAG}.apk" >> "$GITHUB_OUTPUT"
+          echo "build_ver=${BUILD_VER}" >> "$GITHUB_OUTPUT"
+          echo "build_code=${BUILD_CODE}" >> "$GITHUB_OUTPUT"
 
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
-      - name: Build APK
-        run: ./gradlew :app:assembleDebug --no-daemon
+      - name: Build real APK
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
-      - name: Resolve release tag & APK artifact
-        id: meta
+      - name: Verify APK artifact & signing certificate
         run: |
-          APP_VER=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
-          APP_VER="${APP_VER:-1.0}"
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            TAG="${GITHUB_REF_NAME}"
-          else
-            TAG="v${APP_VER}.${GITHUB_RUN_NUMBER}"
-          fi
           APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-          OUT_APK="ROOTX-WA-AI-${TAG}.apk"
-          cp "$APK_PATH" "$OUT_APK"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "apk=${OUT_APK}" >> "$GITHUB_OUTPUT"
-          echo "app_ver=${APP_VER}" >> "$GITHUB_OUTPUT"
+          test -f "$APK_PATH"
+          cp "$APK_PATH" "${{ steps.meta.outputs.apk }}"
+          ls -lh "${{ steps.meta.outputs.apk }}"
+          sha256sum "${{ steps.meta.outputs.apk }}"
+          APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n1 || true)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs "${{ steps.meta.outputs.apk }}" | grep -E "SHA-256 digest:|Signer" || true
+          else
+            keytool -printcert -jarfile "${{ steps.meta.outputs.apk }}" | grep -E "SHA1:|SHA256:" || true
+          fi
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -84,10 +114,10 @@ jobs:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: "ROOTX WA AI ${{ steps.meta.outputs.tag }}"
           body: |
-            Automated build from commit `${{ github.sha }}` on **RootXMod-eng/RootX-Wa-AI**.
+            Automated build **${{ steps.meta.outputs.build_ver }}** (Build `${{ steps.meta.outputs.build_code }}`) from commit `${{ github.sha }}` on **RootXMod-eng/RootX-Wa-AI**.
 
-            - Open the **ROOTX WA AI** app to see this update notification automatically.
-            - Download `${{ steps.meta.outputs.apk }}` below to install this update.
+            - Open the **ROOTX WA AI** app to detect this update automatically.
+            - Download `${{ steps.meta.outputs.apk }}` below to install this update over the existing app.
           files: ${{ steps.meta.outputs.apk }}
           draft: false
           prerelease: false
