@@ -1,7 +1,7 @@
 {
-  "configVersion": 3,
-  "configVersionName": "1.2",
-  "changelog": "Upgraded 3D AI Orb, hands-free continuous Voice Assistant, direct one-tap update downloads with file size display, and zero false update banners.",
+  "configVersion": 13,
+  "configVersionName": "1.3",
+  "changelog": "Live update test v1.3: Added quick-action chips (Time, Battery, Torch) inside Voice Assistant and synced version past Build 12.",
   "announcement": "",
   "promptRules": "",
   "extraIgnoredKeywords": "otp, verification code, one time password, cvv",
@@ -14,7 +14,7 @@
       "enabled": true
     }
   ],
-  "latestAppVersionCode": 3,
-  "latestAppVersionName": "1.2",
+  "latestAppVersionCode": 13,
+  "latestAppVersionName": "1.3",
   "appReleaseUrl": "https://github.com/RootXMod-eng/RootX-Wa-AI/releases/latest"
 }

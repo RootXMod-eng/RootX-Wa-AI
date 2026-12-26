@@ -1309,6 +1309,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 pendingAttachment = null
             )
         }
+        if (fromVoiceAssistant) {
+            resumeListenJob?.cancel()
+            speechListener.pauseListening()
+        }
 
         viewModelScope.launch {
             try {

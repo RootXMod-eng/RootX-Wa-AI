@@ -454,6 +454,9 @@ private fun RootxAppShell(viewModel: MainViewModel) {
                 onToggleMute = viewModel::toggleVoiceAssistantMuted,
                 onMinimize = { viewModel.setVoiceOverlayExpanded(false) },
                 onClose = viewModel::stopVoiceAssistant,
+                onQuickPrompt = { prompt ->
+                    viewModel.sendAiLabMessage(prompt, fromVoiceAssistant = true)
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing)

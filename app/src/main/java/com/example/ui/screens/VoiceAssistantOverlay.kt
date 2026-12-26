@@ -81,6 +81,7 @@ fun VoiceAssistantOverlay(
     onToggleMute: () -> Unit,
     onMinimize: () -> Unit,
     onClose: () -> Unit,
+    onQuickPrompt: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler { onMinimize() }
@@ -332,7 +333,44 @@ fun VoiceAssistantOverlay(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // v1.3 Quick Voice Command Chips (1-tap inside Voice Assistant)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                listOf(
+                    "Time?" to "Abhi exact time aur date kya hai?",
+                    "Battery?" to "Mere phone ki battery kitni hai?",
+                    "Torch" to "Torch on karo"
+                ).forEach { (label, prompt) ->
+                    Surface(
+                        onClick = { if (!isThinking) onQuickPrompt(prompt) },
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = if (isDark) 0.72f else 0.90f),
+                        border = BorderStroke(1.dp, RootxTheme.extended.cardBorder),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("voice_quick_${label.lowercase().trimEnd('?')}")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
 
             // Bottom Tactile Dock: Language Toggle | Big Stop/Resume Button | Mute Auto-Speak
             Row(
