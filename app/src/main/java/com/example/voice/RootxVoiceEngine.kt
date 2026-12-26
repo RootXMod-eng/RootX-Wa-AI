@@ -5,6 +5,8 @@ import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
@@ -29,16 +31,23 @@ private const val TAG = "RootxVoiceEngine"
  * Echo-canceller-friendly Android TextToSpeech voice engine:
  * - Uses USAGE_VOICE_COMMUNICATION + CONTENT_TYPE_SPEECH so device AEC detects speaker output
  * - Supports MODE_IN_COMMUNICATION + loudspeaker routing with safe restore to MODE_NORMAL
- * - Exposes smooth live audioLevel (0f..1f) so the 3D Clay Orb squashes & stretches dynamically
+ * - Exposes smooth live audioLevel (0f..1f) so the 3D AI Orb reacts dynamically while speaking
+ * - Fires an utterance-scoped onFinished callback on the main thread for continuous voice loops
  */
 class RootxVoiceEngine(context: Context) {
 
     private val appContext = context.applicationContext
     private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var tts: TextToSpeech? = null
     private var isReady = false
     private var levelJob: Job? = null
+
+    @Volatile
+    private var activeUtteranceId: String? = null
+    @Volatile
+    private var activeOnFinished: (() -> Unit)? = null
 
     private val _isSpeaking = MutableStateFlow(false)
     val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
@@ -59,21 +68,27 @@ class RootxVoiceEngine(context: Context) {
                     )
                     tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) {
-                            _isSpeaking.value = true
-                            startSpeakingEnvelope()
+                            if (utteranceId == null || utteranceId == activeUtteranceId) {
+                                _isSpeaking.value = true
+                                startSpeakingEnvelope()
+                            }
                         }
 
                         override fun onDone(utteranceId: String?) {
-                            stopSpeakingEnvelope()
+                            finishUtterance(utteranceId, notifyCallback = true)
+                        }
+
+                        override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                            finishUtterance(utteranceId, notifyCallback = false)
                         }
 
                         @Deprecated("Deprecated in Java")
                         override fun onError(utteranceId: String?) {
-                            stopSpeakingEnvelope()
+                            finishUtterance(utteranceId, notifyCallback = true)
                         }
 
                         override fun onError(utteranceId: String?, errorCode: Int) {
-                            stopSpeakingEnvelope()
+                            finishUtterance(utteranceId, notifyCallback = true)
                         }
                     })
                 } else {
@@ -85,15 +100,28 @@ class RootxVoiceEngine(context: Context) {
         }
     }
 
+    private fun finishUtterance(utteranceId: String?, notifyCallback: Boolean) {
+        if (utteranceId != null && activeUtteranceId != null && utteranceId != activeUtteranceId) {
+            return
+        }
+        val callback = activeOnFinished
+        activeUtteranceId = null
+        activeOnFinished = null
+        stopSpeakingEnvelope()
+        if (notifyCallback && callback != null) {
+            mainHandler.post(callback)
+        }
+    }
+
     private fun startSpeakingEnvelope() {
         levelJob?.cancel()
         levelJob = scope.launch {
             var t = 0.0
             while (_isSpeaking.value) {
-                val wave = abs(sin(t)) * 0.65 + abs(sin(t * 2.3 + 0.7)) * 0.35
-                _audioLevel.value = (0.28f + (wave.toFloat() * 0.72f)).coerceIn(0f, 1f)
-                t += 0.36
-                delay(45L)
+                val wave = abs(sin(t)) * 0.62 + abs(sin(t * 2.3 + 0.7)) * 0.25 + abs(sin(t * 3.9)) * 0.13
+                _audioLevel.value = (0.24f + (wave.toFloat() * 0.76f)).coerceIn(0f, 1f)
+                t += 0.34
+                delay(42L)
             }
         }
     }
@@ -137,14 +165,25 @@ class RootxVoiceEngine(context: Context) {
     fun speak(
         text: String,
         speechRate: Float = 1.0f,
-        pitch: Float = 1.0f
+        pitch: Float = 1.0f,
+        onFinished: (() -> Unit)? = null
     ) {
-        val clean = text.trim()
-        if (clean.isEmpty() || !isReady) return
-        val engine = tts ?: return
+        val clean = sanitizeForSpeech(text)
+        if (clean.isEmpty() || !isReady) {
+            if (onFinished != null) mainHandler.post(onFinished)
+            return
+        }
+        val engine = tts ?: run {
+            if (onFinished != null) mainHandler.post(onFinished)
+            return
+        }
 
         val hasDevanagari = clean.any { it in '\u0900'..'\u097F' }
         val targetLocale = if (hasDevanagari) Locale("hi", "IN") else Locale("en", "IN")
+        val utteranceId = UUID.randomUUID().toString()
+        activeUtteranceId = utteranceId
+        activeOnFinished = onFinished
+
         runCatching {
             val langResult = engine.setLanguage(targetLocale)
             if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
@@ -152,20 +191,27 @@ class RootxVoiceEngine(context: Context) {
             }
             engine.setSpeechRate(speechRate.coerceIn(0.6f, 1.6f))
             engine.setPitch(pitch.coerceIn(0.6f, 1.5f))
-            engine.speak(clean, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
+            val result = engine.speak(clean, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            if (result != TextToSpeech.SUCCESS) {
+                finishUtterance(utteranceId, notifyCallback = true)
+            }
         }.onFailure {
-            stopSpeakingEnvelope()
             Log.e(TAG, "TTS speak failed", it)
+            finishUtterance(utteranceId, notifyCallback = true)
         }
     }
 
     fun stop() {
+        activeUtteranceId = null
+        activeOnFinished = null
         runCatching { tts?.stop() }
         stopSpeakingEnvelope()
     }
 
     fun release() {
         setCommunicationSpeakerEnabled(false)
+        activeUtteranceId = null
+        activeOnFinished = null
         runCatching {
             tts?.stop()
             tts?.shutdown()
@@ -174,5 +220,24 @@ class RootxVoiceEngine(context: Context) {
         isReady = false
         stopSpeakingEnvelope()
         scope.cancel()
+    }
+
+    companion object {
+        /** Removes noisy markdown symbols and code fences so spoken replies sound natural. */
+        fun sanitizeForSpeech(raw: String): String {
+            var s = raw
+                .replace(Regex("```[\\s\\S]*?```"), " Code file ready hai. ")
+                .replace(Regex("`([^`]*)`"), "$1")
+                .replace(Regex("\\*\\*|__|~~"), "")
+                .replace(Regex("^#+\\s*", RegexOption.MULTILINE), "")
+                .replace(Regex("https?://\\S+"), "")
+                .replace(Regex("[•▪▸►◦]"), ", ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+            if (s.length > 900) {
+                s = s.take(900).substringBeforeLast('.').ifBlank { s.take(900) }
+            }
+            return s
+        }
     }
 }

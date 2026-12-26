@@ -23,14 +23,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import android.app.Activity
-import android.content.Intent
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
-import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
@@ -82,7 +83,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import android.Manifest
 import com.example.R
 import com.example.ai.GeneratedFileItem
 import com.example.ai.LiveWebPhoto
@@ -103,6 +103,7 @@ import com.example.ui.theme.RootxTheme
 import com.example.ui.viewmodel.AiLabMessage
 import com.example.ui.viewmodel.AiLabState
 import com.example.ui.viewmodel.AiLabUiState
+import com.example.ui.viewmodel.VoiceAssistantUiState
 
 private val QUICK_LANGUAGE_PROMPTS = listOf(
     "Calculator ki real .py Python file banao",
@@ -148,6 +149,13 @@ fun AiLabScreen(
     onOpenMemories: () -> Unit = {},
     onRunDeviceTool: (ParsedToolCall) -> Unit = {},
     onRefreshDiagnostics: () -> Unit = {},
+    voiceAssistantState: VoiceAssistantUiState = VoiceAssistantUiState(),
+    autoStartVoiceTick: Int = 0,
+    onAutoStartVoiceConsumed: () -> Unit = {},
+    onStartVoiceAssistant: () -> Unit = {},
+    onStopVoiceAssistant: () -> Unit = {},
+    onVoiceOrbTapped: () -> Unit = {},
+    onExpandVoiceOverlay: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -233,15 +241,38 @@ fun AiLabScreen(
         )
     }
 
-    val voiceInputLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            val spoken = matches?.firstOrNull()?.trim().orEmpty()
-            if (spoken.isNotEmpty()) {
-                onSendMessage(spoken)
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            onStartVoiceAssistant()
+        } else {
+            Toast.makeText(
+                context,
+                "Voice Assistant ke liye microphone permission allow karein.",
+                Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    val launchHandsFreeVoice = remember(context, onStartVoiceAssistant) {
+        {
+            val hasMic = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            if (hasMic) {
+                onStartVoiceAssistant()
+            } else {
+                audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
+        }
+    }
+
+    LaunchedEffect(autoStartVoiceTick) {
+        if (autoStartVoiceTick > 0) {
+            onAutoStartVoiceConsumed()
+            launchHandsFreeVoice()
         }
     }
 
@@ -269,16 +300,26 @@ fun AiLabScreen(
                 modifier = Modifier.weight(1f)
             ) {
                 LivingAiOrb(
-                    isLive = true,
-                    isActive = isBusy || isSpeaking,
-                    size = 62.dp,
+                    isLive = voiceAssistantState.isListening || !isBusy,
+                    isActive = isBusy || isSpeaking || voiceAssistantState.isListening,
+                    size = 64.dp,
                     interactive3D = true,
                     audioLevel = audioLevel,
                     visualState = when {
                         isSpeaking -> OrbVisualState.SPEAKING
                         isBusy -> OrbVisualState.THINKING
-                        else -> OrbVisualState.LISTENING
-                    }
+                        voiceAssistantState.isListening -> OrbVisualState.LISTENING
+                        else -> OrbVisualState.IDLE
+                    },
+                    onTap = {
+                        if (voiceAssistantState.isSessionActive) {
+                            onExpandVoiceOverlay()
+                        } else {
+                            launchHandsFreeVoice()
+                        }
+                    },
+                    tapContentDescription = "Open hands-free Voice Assistant",
+                    modifier = Modifier.testTag("ai_lab_header_orb")
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
@@ -290,15 +331,23 @@ fun AiLabScreen(
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                     Text(
-                        text = buildString {
-                            append(if (hasSavedApiKey) "Saved API" else "Gemini Live")
-                            if (dateTimeEnabled) {
-                                append(" · ")
-                                append(liveSnap.uiCompact)
+                        text = when {
+                            voiceAssistantState.isListening -> "Hands-free ON · Sun raha hoon..."
+                            isSpeaking -> "Bol raha hoon..."
+                            else -> buildString {
+                                append(if (hasSavedApiKey) "Tap orb for Voice" else "Gemini Live")
+                                if (dateTimeEnabled) {
+                                    append(" · ")
+                                    append(liveSnap.uiCompact)
+                                }
                             }
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (voiceAssistantState.isListening || isSpeaking) {
+                            RootxTheme.extended.aiCyan
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                         maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
@@ -633,6 +682,20 @@ fun AiLabScreen(
             modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
         )
 
+        // Compact live hands-free Voice Assistant bar when minimized
+        if (voiceAssistantState.isSessionActive && !voiceAssistantState.isOverlayExpanded) {
+            Spacer(modifier = Modifier.height(6.dp))
+            CompactVoiceAssistantStrip(
+                state = voiceAssistantState,
+                isThinking = isBusy,
+                isSpeaking = isSpeaking,
+                audioLevel = audioLevel,
+                onExpand = onExpandVoiceOverlay,
+                onTapOrb = onVoiceOrbTapped,
+                onStop = onStopVoiceAssistant
+            )
+        }
+
         // Pending attachment preview right above composer
         state.pendingAttachment?.let { attached ->
             Spacer(modifier = Modifier.height(6.dp))
@@ -695,26 +758,20 @@ fun AiLabScreen(
             )
 
             if (!canSend) {
+                val voiceLive = voiceAssistantState.isSessionActive
                 ClayCircleButton(
-                    icon = Icons.Rounded.Mic,
-                    contentDescription = "Speak message",
+                    icon = if (voiceLive) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                    contentDescription = if (voiceLive) "Stop hands-free Voice Assistant" else "Start continuous Voice Assistant",
                     size = 68.dp,
-                    containerColor = RootxTheme.extended.aiCyan,
+                    containerColor = if (voiceLive) MaterialTheme.colorScheme.error else RootxTheme.extended.aiCyan,
                     iconTint = Color.White,
-                    glowColor = RootxTheme.extended.aiCyan,
-                    enabled = !isBusy,
+                    glowColor = if (voiceLive) MaterialTheme.colorScheme.error else RootxTheme.extended.aiCyan,
+                    enabled = true,
                     onClick = {
-                        if (!isBusy) {
-                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                putExtra(
-                                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                                )
-                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak in Hindi, Hinglish or English...")
-                            }
-                            runCatching { voiceInputLauncher.launch(intent) }.onFailure {
-                                Toast.makeText(context, "Voice input not available on this device", Toast.LENGTH_SHORT).show()
-                            }
+                        if (voiceLive) {
+                            onStopVoiceAssistant()
+                        } else {
+                            launchHandsFreeVoice()
                         }
                     },
                     modifier = Modifier.testTag("ai_lab_mic_button")

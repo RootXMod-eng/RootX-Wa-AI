@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -14,6 +15,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -93,6 +95,7 @@ import com.example.ui.screens.MemoriesDialog
 import com.example.ui.screens.RemoteUpdateDialog
 import com.example.ui.screens.SmartToolsDialog
 import com.example.ui.screens.ThreadDetailScreen
+import com.example.ui.screens.VoiceAssistantOverlay
 import com.example.ui.theme.RootxTheme
 import com.example.ui.theme.RootxWaAiTheme
 import com.example.ui.viewmodel.MainViewModel
@@ -168,8 +171,10 @@ private fun RootxAppShell(viewModel: MainViewModel) {
     val memories by viewModel.memories.collectAsStateWithLifecycle()
     val contactsPermissionTick by viewModel.contactsPermissionRequestTick.collectAsStateWithLifecycle()
     val remoteUpdateState by viewModel.remoteUpdateState.collectAsStateWithLifecycle()
+    val voiceAssistantState by viewModel.voiceAssistantState.collectAsStateWithLifecycle()
 
     var currentTab by rememberSaveable { mutableStateOf(RootxTab.CONTROL) }
+    var autoStartVoiceTick by remember { mutableStateOf(0) }
     var showDirectMessageDialog by remember { mutableStateOf(false) }
     var showSmartToolsDialog by remember { mutableStateOf(false) }
     var showMediaCreatorDialog by remember { mutableStateOf(false) }
@@ -357,6 +362,13 @@ private fun RootxAppShell(viewModel: MainViewModel) {
                     },
                     remoteUpdateState = remoteUpdateState,
                     onOpenRemoteUpdateDialog = { showRemoteUpdateDialog = true },
+                    voiceAssistantState = voiceAssistantState,
+                    autoStartVoiceTick = autoStartVoiceTick,
+                    onOpenVoiceAssistant = {
+                        currentTab = RootxTab.AI_LAB
+                        autoStartVoiceTick++
+                    },
+                    onAutoStartVoiceConsumed = { autoStartVoiceTick = 0 },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -410,9 +422,42 @@ private fun RootxAppShell(viewModel: MainViewModel) {
                     },
                     remoteUpdateState = remoteUpdateState,
                     onOpenRemoteUpdateDialog = { showRemoteUpdateDialog = true },
+                    voiceAssistantState = voiceAssistantState,
+                    autoStartVoiceTick = autoStartVoiceTick,
+                    onOpenVoiceAssistant = {
+                        currentTab = RootxTab.AI_LAB
+                        autoStartVoiceTick++
+                    },
+                    onAutoStartVoiceConsumed = { autoStartVoiceTick = 0 },
                     modifier = Modifier.padding(innerPadding)
                 )
             }
+        }
+
+        // Full-focus Hands-Free Voice Assistant Overlay (covers dock for a pure live voice stage)
+        val isAiThinking = aiLabState.generationState is com.example.ui.viewmodel.AiLabState.Loading ||
+            aiLabState.generationState is com.example.ui.viewmodel.AiLabState.Streaming
+        val lastAiReplyText = aiLabState.messages.lastOrNull { !it.isUser && !it.isError }?.text
+        AnimatedVisibility(
+            visible = voiceAssistantState.isOverlayExpanded,
+            enter = fadeIn(tween(220)) + slideInVertically(tween(280)) { it / 10 },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(220)) { it / 10 }
+        ) {
+            VoiceAssistantOverlay(
+                state = voiceAssistantState,
+                isThinking = isAiThinking,
+                isSpeaking = isSpeaking,
+                audioLevel = audioLevel,
+                lastAiReply = lastAiReplyText,
+                onTapOrb = viewModel::onVoiceOrbTapped,
+                onCycleLanguage = viewModel::cycleVoiceLanguage,
+                onToggleMute = viewModel::toggleVoiceAssistantMuted,
+                onMinimize = { viewModel.setVoiceOverlayExpanded(false) },
+                onClose = viewModel::stopVoiceAssistant,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+            )
         }
     }
     }
@@ -449,6 +494,10 @@ private fun TabContent(
     onOpenMemories: () -> Unit,
     remoteUpdateState: com.example.data.RemoteUpdateUiState,
     onOpenRemoteUpdateDialog: () -> Unit,
+    voiceAssistantState: com.example.ui.viewmodel.VoiceAssistantUiState,
+    autoStartVoiceTick: Int,
+    onOpenVoiceAssistant: () -> Unit,
+    onAutoStartVoiceConsumed: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -476,7 +525,7 @@ private fun TabContent(
             onToggleWhatsApp = viewModel::setWhatsAppEnabled,
             onToggleWhatsAppBusiness = viewModel::setWhatsAppBusinessEnabled,
             onToggleDarkTheme = viewModel::setDarkThemeEnabled,
-            onOpenAiLab = { onSwitchTab(RootxTab.AI_LAB) },
+            onOpenAiLab = onOpenVoiceAssistant,
             onOpenBrain = { onSwitchTab(RootxTab.BRAIN) },
             onOpenThread = { contactKey -> viewModel.openThread(contactKey) },
             onOpenHistory = { onSwitchTab(RootxTab.HISTORY) },
@@ -554,6 +603,13 @@ private fun TabContent(
             onOpenMemories = onOpenMemories,
             onRunDeviceTool = { call -> viewModel.runQuickDeviceTool(call) },
             onRefreshDiagnostics = viewModel::refreshDiagnostics,
+            voiceAssistantState = voiceAssistantState,
+            autoStartVoiceTick = autoStartVoiceTick,
+            onAutoStartVoiceConsumed = onAutoStartVoiceConsumed,
+            onStartVoiceAssistant = { viewModel.startVoiceAssistant(expandOverlay = true) },
+            onStopVoiceAssistant = viewModel::stopVoiceAssistant,
+            onVoiceOrbTapped = viewModel::onVoiceOrbTapped,
+            onExpandVoiceOverlay = { viewModel.setVoiceOverlayExpanded(true) },
             modifier = Modifier.fillMaxSize()
         )
 

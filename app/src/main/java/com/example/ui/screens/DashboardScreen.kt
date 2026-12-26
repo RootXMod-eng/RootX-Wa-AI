@@ -887,20 +887,23 @@ private fun PureWhiteOrbHub(
                 )
             }
 
-            // Centerpiece Interactive 3D Clay / HUD AI Orb (drag to tilt!)
+            // Centerpiece Interactive 3D Clay / HUD AI Orb (tap to talk, drag to tilt!)
             LivingAiOrb(
                 isLive = readyAndLive,
                 isActive = isSpeaking || processingSender != null,
-                size = 196.dp,
+                size = 204.dp,
                 interactive3D = true,
                 audioLevel = audioLevel,
-                visualState = visualState
+                visualState = visualState,
+                onTap = onOpenAiLab,
+                tapContentDescription = "Tap to start hands-free Voice Assistant",
+                modifier = Modifier.testTag("dashboard_hero_orb")
             )
             Text(
-                text = if (isDark) "3D HUD ORB · DRAG TO TILT" else "3D CLAY ORB · DRAG TO TILT",
+                text = "TAP TO TALK · DRAG TO TILT",
                 style = MaterialTheme.typography.labelSmall,
-                color = RootxTheme.extended.aiCyan.copy(alpha = 0.78f),
-                fontWeight = FontWeight.Medium
+                color = RootxTheme.extended.aiCyan.copy(alpha = 0.82f),
+                fontWeight = FontWeight.SemiBold
             )
             Spacer(modifier = Modifier.height(6.dp))
 

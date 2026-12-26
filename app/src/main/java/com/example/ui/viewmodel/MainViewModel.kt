@@ -52,9 +52,13 @@ import com.example.service.KeepAliveForegroundService
 import com.example.service.ServiceRuntimeState
 import com.example.service.SystemStatusHelper
 import com.example.service.WhatsAppNotificationListenerService
+import com.example.voice.RootxSpeechListener
 import com.example.voice.RootxVoiceEngine
+import com.example.voice.VoiceLanguage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -114,6 +118,17 @@ data class ApiKeyUiState(
     val isStatusError: Boolean = false
 )
 
+data class VoiceAssistantUiState(
+    val isSessionActive: Boolean = false,
+    val isOverlayExpanded: Boolean = false,
+    val isListening: Boolean = false,
+    val isMuted: Boolean = false,
+    val language: VoiceLanguage = VoiceLanguage.AUTO,
+    val partialTranscript: String = "",
+    val lastSpokenQuery: String = "",
+    val errorMessage: String? = null
+)
+
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val database = AppDatabase.getInstance(application)
@@ -122,9 +137,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val geminiEngine = GeminiReplyEngine()
     private val directGeminiClient = DirectGeminiClient()
     private val voiceEngine = RootxVoiceEngine(application)
+    private val speechListener = RootxSpeechListener(
+        context = application,
+        onFinalResult = { transcript -> handleVoiceFinalTranscript(transcript) },
+        onFatalError = { message -> handleVoiceFatalError(message) }
+    )
+    private var resumeListenJob: Job? = null
+
+    private val _voiceUi = MutableStateFlow(VoiceAssistantUiState())
+    val voiceAssistantState: StateFlow<VoiceAssistantUiState> = combine(
+        _voiceUi,
+        speechListener.isListening,
+        speechListener.partialText
+    ) { ui, listening, partial ->
+        ui.copy(
+            isListening = listening,
+            partialTranscript = partial
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VoiceAssistantUiState())
 
     val isSpeaking: StateFlow<Boolean> = voiceEngine.isSpeaking
-    val audioLevel: StateFlow<Float> = voiceEngine.audioLevel
+    val audioLevel: StateFlow<Float> = combine(
+        voiceEngine.audioLevel,
+        speechListener.micAudioLevel
+    ) { ttsLevel, micLevel ->
+        maxOf(ttsLevel, micLevel)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0f)
 
     private val _diagnostics = MutableStateFlow(
         SystemStatusHelper.collectDiagnostics(application, ServiceRuntimeState.isListenerConnected.value)
@@ -616,6 +654,127 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         voiceEngine.stop()
     }
 
+    fun startVoiceAssistant(expandOverlay: Boolean = true) {
+        resumeListenJob?.cancel()
+        voiceEngine.stop()
+        val lang = _voiceUi.value.language
+        _voiceUi.update {
+            it.copy(
+                isSessionActive = true,
+                isOverlayExpanded = expandOverlay,
+                errorMessage = null
+            )
+        }
+        speechListener.startListening(lang)
+    }
+
+    fun stopVoiceAssistant() {
+        resumeListenJob?.cancel()
+        resumeListenJob = null
+        speechListener.stopAndRelease()
+        voiceEngine.stop()
+        _voiceUi.update {
+            it.copy(
+                isSessionActive = false,
+                isOverlayExpanded = false,
+                partialTranscript = "",
+                errorMessage = null
+            )
+        }
+    }
+
+    fun setVoiceOverlayExpanded(expanded: Boolean) {
+        _voiceUi.update { it.copy(isOverlayExpanded = expanded) }
+    }
+
+    fun toggleVoiceAssistantMuted() {
+        val nextMuted = !_voiceUi.value.isMuted
+        _voiceUi.update { it.copy(isMuted = nextMuted) }
+        if (nextMuted && voiceEngine.isSpeaking.value) {
+            voiceEngine.stop()
+            if (_voiceUi.value.isSessionActive) {
+                scheduleResumeListening(300L)
+            }
+        }
+    }
+
+    fun cycleVoiceLanguage() {
+        val nextLang = _voiceUi.value.language.next()
+        _voiceUi.update { it.copy(language = nextLang, errorMessage = null) }
+        if (_voiceUi.value.isSessionActive && !voiceEngine.isSpeaking.value) {
+            speechListener.setLanguage(nextLang)
+        }
+    }
+
+    fun onVoiceOrbTapped() {
+        when {
+            voiceEngine.isSpeaking.value -> {
+                // Barge-in: stop AI speech immediately and listen again right away
+                resumeListenJob?.cancel()
+                voiceEngine.stop()
+                _voiceUi.update { it.copy(isSessionActive = true, errorMessage = null) }
+                speechListener.startListening(_voiceUi.value.language)
+            }
+            speechListener.isListening.value -> {
+                resumeListenJob?.cancel()
+                speechListener.pauseListening()
+                _voiceUi.update { it.copy(errorMessage = null) }
+            }
+            else -> {
+                startVoiceAssistant(expandOverlay = _voiceUi.value.isOverlayExpanded)
+            }
+        }
+    }
+
+    private fun scheduleResumeListening(delayMs: Long) {
+        resumeListenJob?.cancel()
+        resumeListenJob = viewModelScope.launch {
+            delay(delayMs)
+            val ui = _voiceUi.value
+            val labState = _aiLabState.value.generationState
+            val isBusy = labState is AiLabState.Loading || labState is AiLabState.Streaming
+            if (ui.isSessionActive && !isBusy && !voiceEngine.isSpeaking.value) {
+                speechListener.startListening(ui.language)
+            }
+        }
+    }
+
+    private fun handleVoiceFatalError(message: String) {
+        resumeListenJob?.cancel()
+        _voiceUi.update { it.copy(errorMessage = message) }
+    }
+
+    private fun handleVoiceFinalTranscript(transcript: String) {
+        val clean = transcript.trim()
+        if (clean.isEmpty()) {
+            if (_voiceUi.value.isSessionActive) scheduleResumeListening(250L)
+            return
+        }
+        val normalized = clean.lowercase(java.util.Locale.ROOT)
+        val isStopCommand = normalized in setOf(
+            "stop", "stop listening", "stop voice", "voice band", "voice band karo",
+            "band karo", "band kar do", "chup", "ruko", "bye rootx", "exit voice", "exit"
+        )
+        if (isStopCommand) {
+            speechListener.pauseListening()
+            val cur = settings.value
+            if (!_voiceUi.value.isMuted) {
+                voiceEngine.speak(
+                    text = "Theek hai, voice assistant band kar diya.",
+                    speechRate = cur.voiceSpeechRate,
+                    pitch = cur.voicePitch,
+                    onFinished = { stopVoiceAssistant() }
+                )
+            } else {
+                stopVoiceAssistant()
+            }
+            return
+        }
+
+        _voiceUi.update { it.copy(lastSpokenQuery = clean, errorMessage = null) }
+        sendAiLabMessage(clean, fromVoiceAssistant = true)
+    }
+
     fun speakLiveStatus() {
         val current = settings.value
         val diag = diagnostics.value
@@ -772,6 +931,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        resumeListenJob?.cancel()
+        speechListener.stopAndRelease()
         voiceEngine.release()
         super.onCleared()
     }
@@ -1110,12 +1271,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun sendAiLabMessage(text: String) {
+    fun sendAiLabMessage(text: String, fromVoiceAssistant: Boolean = false) {
         val currentState = _aiLabState.value
         val attachment = currentState.pendingAttachment
         val trimmed = text.trim()
-        if (trimmed.isEmpty() && attachment == null) return
+        if (trimmed.isEmpty() && attachment == null) {
+            if (fromVoiceAssistant && _voiceUi.value.isSessionActive) scheduleResumeListening(300L)
+            return
+        }
         if (currentState.generationState is AiLabState.Loading || currentState.generationState is AiLabState.Streaming) {
+            if (fromVoiceAssistant && _voiceUi.value.isSessionActive) scheduleResumeListening(800L)
             return
         }
 
@@ -1311,7 +1476,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
 
-                if (settings.value.voiceReadAloudEnabled) {
+                val voiceUi = _voiceUi.value
+                val inContinuousVoice = fromVoiceAssistant || voiceUi.isSessionActive
+                if (inContinuousVoice) {
+                    if (!voiceUi.isMuted) {
+                        val cur = settings.value
+                        voiceEngine.speak(
+                            text = textForSpeech,
+                            speechRate = cur.voiceSpeechRate,
+                            pitch = cur.voicePitch,
+                            onFinished = { scheduleResumeListening(380L) }
+                        )
+                    } else {
+                        scheduleResumeListening(420L)
+                    }
+                } else if (settings.value.voiceReadAloudEnabled) {
                     speakText(textForSpeech)
                 }
             } catch (e: TimeoutCancellationException) {
@@ -1328,6 +1507,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         generationState = AiLabState.Error(errText)
                     )
                 }
+                if (_voiceUi.value.isSessionActive && !_voiceUi.value.isMuted) {
+                    val cur = settings.value
+                    voiceEngine.speak(errText, cur.voiceSpeechRate, cur.voicePitch) {
+                        scheduleResumeListening(500L)
+                    }
+                } else if (_voiceUi.value.isSessionActive) {
+                    scheduleResumeListening(900L)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1343,6 +1530,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         ),
                         generationState = AiLabState.Error(errText)
                     )
+                }
+                if (_voiceUi.value.isSessionActive) {
+                    _voiceUi.update { it.copy(errorMessage = errText) }
+                    scheduleResumeListening(1400L)
                 }
             }
         }
