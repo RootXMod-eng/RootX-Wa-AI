@@ -1,0 +1,6 @@
+{
+  "name": "ROOTX WA AI",
+  "description": "Smart AI auto-reply assistant for WhatsApp and WhatsApp Business that reads incoming messages, replies naturally in the sender's language and tone, and stores local chat history.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

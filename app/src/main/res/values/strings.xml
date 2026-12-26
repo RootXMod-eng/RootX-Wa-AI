@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">ROOTX WA AI</string>
+    <string name="notification_listener_label">ROOTX WA AI Auto-Reply</string>
+    <string name="accessibility_service_label">ROOTX WA AI Helper</string>
+    <string name="accessibility_service_description">Opt-in helper used only when you ask ROOTX WA AI to press Send on WhatsApp or play the first non-ad YouTube video. Never presses anything without an active 10-15 second tool flag.</string>
+    <string name="tab_control">Control</string>
+    <string name="tab_history">History</string>
+    <string name="tab_ai_lab">AI Lab</string>
+    <string name="tab_brain">Brain</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="cd_toggle_theme">Toggle appearance</string>
+    <string name="cd_send_message">Send message</string>
+    <string name="cd_mute_contact">Mute or unmute auto-reply</string>
+    <string name="cd_delete_thread">Delete chat history</string>
+    <string name="cd_clear_lab">Clear test chat</string>
+    <string name="cd_hero_banner">Neural signal graphic background</string>
+    <string name="cd_empty_chats">No conversations illustration</string>
+</resources>
