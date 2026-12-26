@@ -54,8 +54,13 @@ data class RemoteUpdateManifest(
     val sourceLabel: String = "GitHub",
     val fetchedAtMs: Long = System.currentTimeMillis()
 ) {
-    fun hasNewerOtaConfig(installedConfigVersion: Int): Boolean =
-        configVersion > installedConfigVersion
+    fun hasNewerOtaConfig(
+        installedConfigVersion: Int,
+        installedVersionCode: Int = BuildConfig.VERSION_CODE
+    ): Boolean {
+        val baseline = maxOf(installedConfigVersion, installedVersionCode)
+        return configVersion > baseline
+    }
 
     fun hasNewerAppRelease(
         installedVersionCode: Int = BuildConfig.VERSION_CODE,
@@ -442,35 +447,6 @@ object RemoteUpdateManager {
             appReleaseUrl = appReleaseUrl,
             sourceLabel = "Official Update"
         )
-    }
-
-    /**
-     * Generates a ready-to-commit `rootx_update.json` template pre-wired to RootXMod-eng/RootX-Wa-AI.
-     */
-    fun buildSampleManifestJson(currentConfigVersion: Int = 1): String {
-        val nextVer = (currentConfigVersion + 1).coerceAtLeast(1)
-        val obj = JSONObject()
-            .put("configVersion", nextVer)
-            .put("configVersionName", "OTA-$nextVer.0")
-            .put("changelog", "New smart replies, updated business rules, and faster Hindi/Hinglish tuning.")
-            .put("announcement", "New update is live!")
-            .put("promptRules", "Replies hamesha short, polite aur natural Hinglish mein do.")
-            .put("extraIgnoredKeywords", "bank alert, debit alert, credit alert")
-            .put("recommendedModel", "gemini-3.5-flash-lite")
-            .put(
-                "autoRules",
-                JSONArray().put(
-                    JSONObject()
-                        .put("title", "Remote Timing")
-                        .put("triggers", "timing, open time, kab khulta")
-                        .put("reply", "Hum roz subah 10 AM se raat 8 PM tak available hain!")
-                        .put("enabled", true)
-                )
-            )
-            .put("latestAppVersionCode", BuildConfig.VERSION_CODE)
-            .put("latestAppVersionName", BuildConfig.VERSION_NAME)
-            .put("appReleaseUrl", DEFAULT_GITHUB_RELEASES_URL)
-        return obj.toString(2)
     }
 
     fun openReleasePage(context: Context, rawUrl: String) {

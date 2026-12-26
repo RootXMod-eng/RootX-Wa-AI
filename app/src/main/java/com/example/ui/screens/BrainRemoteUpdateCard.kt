@@ -73,7 +73,9 @@ fun RemoteUpdateDashboardBanner(
     modifier: Modifier = Modifier
 ) {
     val hasUpdate = updateState.hasOtaUpdate || updateState.hasAppReleaseUpdate
-    val announcement = settings.remoteAnnouncement.trim()
+    val announcement = if (settings.remoteConfigVersion > BuildConfig.VERSION_CODE) {
+        settings.remoteAnnouncement.trim()
+    } else ""
     if (!hasUpdate && announcement.isEmpty()) return
 
     val accent = if (hasUpdate) RootxTheme.extended.aiCyan else RootxTheme.extended.whatsappAccent
@@ -399,10 +401,9 @@ fun RemoteUpdateCard(
     val remoteRuleCount = remember(settings.remoteAutoRulesJson) {
         AutoRuleCodec.decode(settings.remoteAutoRulesJson).size
     }
-    val hasActivePatch = settings.remoteConfigVersion > 0 ||
+    val hasActivePatch = settings.remoteConfigVersion > BuildConfig.VERSION_CODE ||
         settings.remotePromptRules.isNotBlank() ||
-        remoteRuleCount > 0 ||
-        settings.remoteAnnouncement.isNotBlank()
+        remoteRuleCount > 0
     val hasAnyUpdate = updateState.hasOtaUpdate || updateState.hasAppReleaseUpdate
 
     RootxSurfaceCard(

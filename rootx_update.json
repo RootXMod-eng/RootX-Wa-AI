@@ -2,7 +2,7 @@
   "configVersion": 2,
   "configVersionName": "1.1",
   "changelog": "Upgraded glowing 3D AI Orb with fluid aurora waves and ripples, added hands-free continuous Voice Assistant mode (no repeated tapping), and improved live Hindi/English voice replies.",
-  "announcement": "New v1.1 update: Hands-Free Voice Assistant & Upgraded 3D AI Orb!",
+  "announcement": "",
   "promptRules": "",
   "extraIgnoredKeywords": "otp, verification code, one time password, cvv",
   "recommendedModel": "gemini-3.5-flash-lite",

@@ -271,10 +271,12 @@ fun DashboardScreen(
             }
         }
 
-        // Live Remote Update (OTA) / Announcement Banner (hidden when none)
+        // Live Remote Update (OTA) / Announcement Banner (hidden when up to date or no real newer notice)
+        val hasNewerAnnouncement = settings.remoteAnnouncement.isNotBlank() &&
+            settings.remoteConfigVersion > com.example.BuildConfig.VERSION_CODE
         if (remoteUpdateState.hasOtaUpdate ||
             remoteUpdateState.hasAppReleaseUpdate ||
-            settings.remoteAnnouncement.isNotBlank()
+            hasNewerAnnouncement
         ) {
             item {
                 RemoteUpdateDashboardBanner(
