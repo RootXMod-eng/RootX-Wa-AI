@@ -247,6 +247,7 @@ private fun RootxAppShell(viewModel: MainViewModel) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshDiagnostics()
+                viewModel.checkRemoteUpdateIfDue()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

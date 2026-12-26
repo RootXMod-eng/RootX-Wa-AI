@@ -566,19 +566,19 @@ fun RemoteUpdateCard(
                 }
             }
 
-            if (updateState.hasOtaUpdate && updateState.availableManifest != null) {
+            if ((updateState.hasOtaUpdate || updateState.hasAppReleaseUpdate) && updateState.availableManifest != null) {
                 OutlinedButton(
                     onClick = onOpenUpdateDialog,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.testTag("remote_update_view_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
+                        imageVector = if (updateState.hasOtaUpdate) Icons.Rounded.CheckCircle else Icons.Rounded.OpenInBrowser,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Apply")
+                    Text(if (updateState.hasOtaUpdate) "Apply" else "View")
                 }
             }
         }

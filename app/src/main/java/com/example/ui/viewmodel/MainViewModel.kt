@@ -261,6 +261,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         settingsRepository.dismissRemoteAnnouncement()
     }
 
+    fun checkRemoteUpdateIfDue(minIntervalMs: Long = 10 * 60 * 1000L) {
+        val current = settings.value
+        if (!current.remoteAutoCheck || _remoteUpdateState.value.isChecking) return
+        val elapsed = System.currentTimeMillis() - current.remoteLastCheckedMs
+        if (elapsed >= minIntervalMs) {
+            checkRemoteUpdate(rawUrlOverride = current.remoteUpdateUrl, silent = true)
+        }
+    }
+
     fun checkRemoteUpdate(rawUrlOverride: String? = null, silent: Boolean = false) {
         val targetUrl = (rawUrlOverride ?: settings.value.remoteUpdateUrl)
             .trim()
