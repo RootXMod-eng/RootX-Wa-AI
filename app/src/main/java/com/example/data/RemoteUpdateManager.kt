@@ -51,7 +51,8 @@ data class RemoteUpdateManifest(
     val latestAppVersionCode: Int,
     val latestAppVersionName: String,
     val appReleaseUrl: String?,
-    val sourceLabel: String = "GitHub",
+    val releaseSizeBytes: Long? = null,
+    val sourceLabel: String = "Official Update",
     val fetchedAtMs: Long = System.currentTimeMillis()
 ) {
     fun hasNewerOtaConfig(
@@ -94,7 +95,9 @@ private data class GitHubReleaseInfo(
     val tagName: String,
     val title: String,
     val notes: String,
-    val htmlUrl: String
+    val htmlUrl: String,
+    val directAssetUrl: String? = null,
+    val assetSizeBytes: Long? = null
 )
 
 object RemoteUpdateManager {
@@ -233,7 +236,8 @@ object RemoteUpdateManager {
                     autoRules = emptyList(),
                     latestAppVersionCode = BuildConfig.VERSION_CODE,
                     latestAppVersionName = normalizeVersionName(releaseInfo.tagName),
-                    appReleaseUrl = releaseInfo.htmlUrl,
+                    appReleaseUrl = releaseInfo.directAssetUrl ?: releaseInfo.htmlUrl,
+                    releaseSizeBytes = releaseInfo.assetSizeBytes,
                     sourceLabel = "Official Release"
                 )
                 return@withContext Result.success(releaseOnly to latency)
@@ -260,12 +264,18 @@ object RemoteUpdateManager {
             compareVersionNames(releaseVer, base.latestAppVersionName) > 0
 
         val finalVersionName = if (releaseIsNewer) releaseVer else base.latestAppVersionName
+        val preferredReleaseUrl = release?.directAssetUrl ?: release?.htmlUrl
         val finalReleaseUrl = when {
-            releaseIsNewer && !release?.htmlUrl.isNullOrBlank() -> release?.htmlUrl
+            releaseIsNewer && !preferredReleaseUrl.isNullOrBlank() -> preferredReleaseUrl
+            !release?.directAssetUrl.isNullOrBlank() &&
+                compareVersionNames(releaseVer, base.latestAppVersionName) == 0 -> release?.directAssetUrl
             !base.appReleaseUrl.isNullOrBlank() -> base.appReleaseUrl
-            !release?.htmlUrl.isNullOrBlank() -> release?.htmlUrl
+            !preferredReleaseUrl.isNullOrBlank() -> preferredReleaseUrl
             else -> target.releasePageFallbackUrl
         }
+        val finalSizeBytes = if (release != null &&
+            compareVersionNames(releaseVer, finalVersionName) == 0
+        ) release.assetSizeBytes else null
         val finalChangelog = buildString {
             if (base.changelog.isNotBlank()) append(base.changelog)
             if (releaseIsNewer && release != null && release.notes.isNotBlank()) {
@@ -277,6 +287,7 @@ object RemoteUpdateManager {
             changelog = finalChangelog.take(1800),
             latestAppVersionName = finalVersionName,
             appReleaseUrl = finalReleaseUrl,
+            releaseSizeBytes = finalSizeBytes,
             sourceLabel = "Official Update"
         )
     }
@@ -326,11 +337,33 @@ object RemoteUpdateManager {
             val tag = obj.optString("tag_name").trim().take(32)
             val htmlUrl = validateHttpsUrl(obj.optString("html_url")) ?: return@use null
             if (tag.isEmpty()) return@use null
+
+            var directUrl: String? = null
+            var assetSize: Long? = null
+            val assets = obj.optJSONArray("assets")
+            if (assets != null) {
+                for (i in 0 until assets.length()) {
+                    val asset = assets.optJSONObject(i) ?: continue
+                    val name = asset.optString("name").lowercase(Locale.ROOT)
+                    if (name.endsWith(".apk")) {
+                        val dl = validateHttpsUrl(asset.optString("browser_download_url"))
+                        if (dl != null) {
+                            directUrl = dl
+                            val size = asset.optLong("size", 0L)
+                            assetSize = size.takeIf { it > 0L }
+                            break
+                        }
+                    }
+                }
+            }
+
             GitHubReleaseInfo(
                 tagName = tag,
                 title = obj.optString("name").trim().take(120),
                 notes = obj.optString("body").trim().take(1200),
-                htmlUrl = htmlUrl
+                htmlUrl = htmlUrl,
+                directAssetUrl = directUrl,
+                assetSizeBytes = assetSize
             )
         }
     }.getOrNull()
@@ -463,6 +496,17 @@ object RemoteUpdateManager {
 
     fun openGitHubRepo(context: Context) {
         openReleasePage(context, DEFAULT_GITHUB_REPO_URL)
+    }
+
+    fun formatFileSize(bytes: Long?): String? {
+        if (bytes == null || bytes <= 0L) return null
+        val mb = bytes.toDouble() / (1024.0 * 1024.0)
+        return if (mb >= 1.0) {
+            String.format(Locale.ENGLISH, "%.1f MB", mb)
+        } else {
+            val kb = (bytes / 1024L).coerceAtLeast(1L)
+            "$kb KB"
+        }
     }
 
     fun formatTimestamp(epochMs: Long): String {

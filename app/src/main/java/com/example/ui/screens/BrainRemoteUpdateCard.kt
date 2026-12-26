@@ -243,6 +243,14 @@ fun RemoteUpdateDialog(
                                 fontWeight = FontWeight.Bold,
                                 color = RootxTheme.extended.aiCyan
                             )
+                            val sizeLabel = RemoteUpdateManager.formatFileSize(manifest.releaseSizeBytes)
+                            if (hasAppReleaseUpdate && sizeLabel != null) {
+                                Text(
+                                    text = sizeLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                 }
@@ -289,6 +297,14 @@ fun RemoteUpdateDialog(
                     )
                 }
 
+                if (hasAppReleaseUpdate && !manifest.appReleaseUrl.isNullOrBlank()) {
+                    Text(
+                        text = "Opens the direct update download in your browser for Android-verified installation (in-app silent APK installs are restricted by Google Play policy).",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
                 if (hasOtaUpdate && hasAppReleaseUpdate && !manifest.appReleaseUrl.isNullOrBlank()) {
                     OutlinedButton(
                         onClick = { RemoteUpdateManager.openReleasePage(context, manifest.appReleaseUrl) },
@@ -301,7 +317,9 @@ fun RemoteUpdateDialog(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Download v${manifest.latestAppVersionName}")
+                        val sizeSuffix = RemoteUpdateManager.formatFileSize(manifest.releaseSizeBytes)
+                            ?.let { " ($it)" }.orEmpty()
+                        Text("Download v${manifest.latestAppVersionName}$sizeSuffix")
                     }
                 }
             }
@@ -652,7 +670,9 @@ fun RemoteUpdateCard(
                     if (updateState.hasOtaUpdate) {
                         "Apply Live Update Now"
                     } else {
-                        "Download Update v${manifest.latestAppVersionName}"
+                        val sizeSuffix = RemoteUpdateManager.formatFileSize(manifest.releaseSizeBytes)
+                            ?.let { " · $it" }.orEmpty()
+                        "Download Update v${manifest.latestAppVersionName}$sizeSuffix"
                     }
                 )
             }

@@ -1,7 +1,7 @@
 {
-  "configVersion": 2,
-  "configVersionName": "1.1",
-  "changelog": "Upgraded glowing 3D AI Orb with fluid aurora waves and ripples, added hands-free continuous Voice Assistant mode (no repeated tapping), and improved live Hindi/English voice replies.",
+  "configVersion": 3,
+  "configVersionName": "1.2",
+  "changelog": "Upgraded 3D AI Orb, hands-free continuous Voice Assistant, direct one-tap update downloads with file size display, and zero false update banners.",
   "announcement": "",
   "promptRules": "",
   "extraIgnoredKeywords": "otp, verification code, one time password, cvv",
@@ -14,7 +14,7 @@
       "enabled": true
     }
   ],
-  "latestAppVersionCode": 2,
-  "latestAppVersionName": "1.1",
+  "latestAppVersionCode": 3,
+  "latestAppVersionName": "1.2",
   "appReleaseUrl": "https://github.com/RootXMod-eng/RootX-Wa-AI/releases/latest"
 }
